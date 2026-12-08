@@ -17,7 +17,9 @@ The status request uses the current date in the `Asia/Dhaka` time zone. Select
 **Generate pivot report** to generate or retrieve the source CSV and summarize
 the `Employee name` and `Latest Application Status` columns. The page displays
 the pivot and offers a formatted Excel workbook with status counts and grand
-totals. The source CSV is processed as a stream and is not retained; only the
+totals, plus a copy-as-image action for pasting the formatted summary. The
+copied image uses a compact Excel-style pivot layout. The source CSV is
+processed as a stream and is not retained; only the
 latest aggregated pivot is retained in memory so the Excel download uses the
 result just generated. Each new **Generate pivot report** request fetches and
 processes the source report again. When a report is already available, the page

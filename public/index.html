@@ -54,9 +54,14 @@
               <h2 id="pivot-title">Employee status summary</h2>
               <p id="pivot-meta"></p>
             </div>
-            <button class="excel-button" id="excel-button" type="button" disabled>
-              Download Excel
-            </button>
+            <div class="pivot-actions">
+              <button class="copy-image-button pivot-action-button" id="copy-image-button" type="button" disabled>
+                Copy as image
+              </button>
+              <button class="excel-button pivot-action-button" id="excel-button" type="button" disabled>
+                Download Excel
+              </button>
+            </div>
           </div>
           <div class="table-wrap" role="region" aria-label="Employee status pivot table" tabindex="0">
             <table id="pivot-table"></table>

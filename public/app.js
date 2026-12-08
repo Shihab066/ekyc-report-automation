@@ -1,6 +1,7 @@
 const refreshButton = document.querySelector("#refresh-button");
 const generateButton = document.querySelector("#generate-button");
 const excelButton = document.querySelector("#excel-button");
+const copyImageButton = document.querySelector("#copy-image-button");
 const statusElement = document.querySelector("#report-status");
 const dateElement = document.querySelector("#report-date");
 const feedbackElement = document.querySelector("#feedback");
@@ -8,6 +9,7 @@ const pivotPanel = document.querySelector("#pivot-panel");
 const pivotMeta = document.querySelector("#pivot-meta");
 const pivotTable = document.querySelector("#pivot-table");
 const numberFormat = new Intl.NumberFormat();
+let currentPivotReport = null;
 const reportTimeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Dhaka",
   day: "2-digit",
@@ -181,6 +183,7 @@ function renderPivot(report) {
 
   pivotTable.className = "pivot-table";
   pivotTable.replaceChildren(caption, head, body, foot);
+  currentPivotReport = report;
   pivotMeta.textContent =
     `${numberFormat.format(report.rows.length)} employees · ` +
     `${numberFormat.format(report.grandTotal)} applications · ` +
@@ -190,6 +193,7 @@ function renderPivot(report) {
 async function loadPivotReport(isManualGeneration) {
   generateButton.disabled = true;
   excelButton.disabled = true;
+  copyImageButton.disabled = true;
   pivotPanel.hidden = true;
   setFeedback(
     isManualGeneration
@@ -212,6 +216,7 @@ async function loadPivotReport(isManualGeneration) {
     renderPivot(result);
     pivotPanel.hidden = false;
     excelButton.disabled = false;
+    copyImageButton.disabled = false;
     dateElement.textContent = formatReportGeneratedAt(
       result.reportGeneratedAt,
       result.requestedDate,
@@ -225,6 +230,217 @@ async function loadPivotReport(isManualGeneration) {
   } finally {
     const status = statusElement.textContent.toLowerCase();
     generateButton.disabled = status !== "generated" && status !== "not found";
+  }
+}
+
+function drawImageText(context, text, x, y, maxWidth) {
+  const value = String(text);
+  if (context.measureText(value).width <= maxWidth) {
+    context.fillText(value, x, y);
+    return;
+  }
+
+  let shortened = value;
+  while (shortened.length > 1 && context.measureText(`${shortened}…`).width > maxWidth) {
+    shortened = shortened.slice(0, -1);
+  }
+  context.fillText(`${shortened}…`, x, y);
+}
+
+function createPivotImage(report) {
+  const scale = 2;
+  const topHeaderHeight = 24;
+  const headerHeight = 24;
+  const rowHeight = 21;
+  const totalColumnWidth = 100;
+  const contextProbe = document.createElement("canvas").getContext("2d");
+  if (!contextProbe) {
+    throw new Error("Your browser could not prepare the report image.");
+  }
+
+  contextProbe.font = "bold 13px Arial, sans-serif";
+  const employeeColumnWidth = Math.min(
+    420,
+    Math.max(
+      230,
+      ...report.rows.map((row) => Math.ceil(contextProbe.measureText(row.employeeName).width + 36)),
+    ),
+  );
+  const statusColumnWidths = report.statuses.map((status) =>
+    Math.min(260, Math.max(90, Math.ceil(contextProbe.measureText(status).width + 16))),
+  );
+  const tableWidth = employeeColumnWidth +
+    statusColumnWidths.reduce((sum, width) => sum + width, 0) +
+    totalColumnWidth;
+  const imageWidth = tableWidth;
+  const imageHeight = topHeaderHeight + headerHeight + rowHeight * (report.rows.length + 1);
+  const pixelCount = imageWidth * imageHeight * scale * scale;
+  if (imageWidth * scale > 32767 || imageHeight * scale > 32767 || pixelCount > 80_000_000) {
+    throw new Error("This report is too large to copy as one image.");
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = imageWidth * scale;
+  canvas.height = imageHeight * scale;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Your browser could not prepare the report image.");
+  }
+
+  context.scale(scale, scale);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, imageWidth, imageHeight);
+  context.lineWidth = 0.5;
+  context.strokeStyle = "#000000";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+
+  function drawCell(x, y, width, height, fill) {
+    context.fillStyle = fill;
+    context.fillRect(x, y, width, height);
+    context.strokeRect(x + 0.25, y + 0.25, width - 0.5, height - 0.5);
+  }
+
+  function drawFilterButton(x, y, height) {
+    const buttonWidth = 17;
+    const buttonHeight = 17;
+    const buttonX = x - buttonWidth - 3;
+    const buttonY = y + (height - buttonHeight) / 2;
+    context.fillStyle = "#f2f2f2";
+    context.fillRect(buttonX, buttonY, buttonWidth, buttonHeight);
+    context.strokeStyle = "#7f7f7f";
+    context.strokeRect(buttonX + 0.25, buttonY + 0.25, buttonWidth - 0.5, buttonHeight - 0.5);
+    context.fillStyle = "#333333";
+    context.beginPath();
+    context.moveTo(buttonX + 4, buttonY + 6);
+    context.lineTo(buttonX + buttonWidth - 4, buttonY + 6);
+    context.lineTo(buttonX + buttonWidth / 2, buttonY + 11);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "#000000";
+  }
+
+  const headerFill = "#d9eaf7";
+  const columnLabelX = employeeColumnWidth;
+  const columnLabelWidth = tableWidth - employeeColumnWidth;
+  drawCell(0, 0, employeeColumnWidth, topHeaderHeight, headerFill);
+  drawCell(columnLabelX, 0, columnLabelWidth, topHeaderHeight, headerFill);
+  context.fillStyle = "#000000";
+  context.font = "bold 13px Arial, sans-serif";
+  drawImageText(
+    context,
+    "Count of Latest Application Status",
+    4,
+    topHeaderHeight / 2,
+    employeeColumnWidth - 8,
+  );
+  drawImageText(
+    context,
+    "Column Labels",
+    columnLabelX + 4,
+    topHeaderHeight / 2,
+    columnLabelWidth - 30,
+  );
+  drawFilterButton(tableWidth - 3, 0, topHeaderHeight);
+
+  const columnWidths = [employeeColumnWidth, ...statusColumnWidths, totalColumnWidth];
+  const headers = ["Row Labels", ...report.statuses, "Grand Total"];
+  let x = 0;
+  context.font = "bold 13px Arial, sans-serif";
+  for (let column = 0; column < headers.length; column += 1) {
+    const width = columnWidths[column];
+    drawCell(x, topHeaderHeight, width, headerHeight, headerFill);
+    context.fillStyle = "#000000";
+    const needsFilter = column === 0;
+    drawImageText(
+      context,
+      headers[column],
+      x + 4,
+      topHeaderHeight + headerHeight / 2,
+      width - (needsFilter ? 28 : 8),
+    );
+    if (needsFilter) {
+      drawFilterButton(x + width - 3, topHeaderHeight, headerHeight);
+    }
+    x += width;
+  }
+
+  const rows = report.rows.map((row) => ({
+    label: row.employeeName,
+    values: [
+      ...report.statuses.map((status) => row.counts[status] || 0),
+      row.total,
+    ],
+  }));
+  rows.push({
+    label: "Grand Total",
+    values: [...report.statuses.map((status) => report.totals[status] || 0), report.grandTotal],
+  });
+
+  context.font = "13px Arial, sans-serif";
+  rows.forEach((row, rowIndex) => {
+    const y = topHeaderHeight + headerHeight + rowIndex * rowHeight;
+    const isTotal = rowIndex === rows.length - 1;
+    const fill = isTotal ? headerFill : "#ffffff";
+    if (isTotal) {
+      context.font = "bold 13px Arial, sans-serif";
+    }
+
+    let cellX = 0;
+    for (let column = 0; column < columnWidths.length; column += 1) {
+      const width = columnWidths[column];
+      drawCell(cellX, y, width, rowHeight, fill);
+      context.fillStyle = "#000000";
+      if (column === 0) {
+        context.textAlign = "left";
+        drawImageText(context, row.label, cellX + 4, y + rowHeight / 2, width - 8);
+      } else {
+        const value = row.values[column - 1];
+        context.textAlign = "right";
+        context.fillText(
+          value ? numberFormat.format(value) : "",
+          cellX + width - 5,
+          y + rowHeight / 2,
+        );
+      }
+      cellX += width;
+    }
+    if (isTotal) {
+      context.font = "13px Arial, sans-serif";
+    }
+  });
+  return canvas;
+}
+
+async function copyPivotImage() {
+  copyImageButton.disabled = true;
+  setFeedback("Preparing the report image…", false);
+  try {
+    if (!currentPivotReport) {
+      throw new Error("Generate the pivot report before copying it as an image.");
+    }
+    if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
+      throw new Error("Image clipboard copying is not supported in this browser.");
+    }
+
+    const canvas = createPivotImage(currentPivotReport);
+    const imageBlob = await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error("Could not create the report image."));
+        }
+      }, "image/png");
+    });
+    await navigator.clipboard.write([
+      new ClipboardItem({ "image/png": imageBlob }),
+    ]);
+    setFeedback("Report image copied to your clipboard.", true);
+  } catch (error) {
+    setFeedback(error.message, false);
+  } finally {
+    copyImageButton.disabled = pivotPanel.hidden;
   }
 }
 
@@ -271,4 +487,5 @@ async function downloadExcelReport() {
 refreshButton.addEventListener("click", () => refreshReportStatus());
 generateButton.addEventListener("click", generatePivotReport);
 excelButton.addEventListener("click", downloadExcelReport);
+copyImageButton.addEventListener("click", copyPivotImage);
 refreshReportStatus();

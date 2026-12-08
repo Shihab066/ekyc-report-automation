@@ -232,17 +232,27 @@ h1 {
   cursor: not-allowed;
 }
 
-.excel-button {
+.pivot-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.pivot-action-button {
   min-height: 42px;
   padding: 0 16px;
-  border: 1px solid #e8a7c3;
   border-radius: 10px;
-  background: #fff8fb;
-  color: var(--pink-dark);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: background 150ms ease, border-color 150ms ease;
+}
+
+.excel-button {
+  border: 1px solid #e8a7c3;
+  background: #fff8fb;
+  color: var(--pink-dark);
 }
 
 .excel-button:hover:not(:disabled) {
@@ -250,7 +260,25 @@ h1 {
   background: #ffeff6;
 }
 
+.copy-image-button {
+  border: 1px solid #d9d2dc;
+  background: #fff;
+  color: #514a55;
+}
+
+.copy-image-button:hover:not(:disabled) {
+  border-color: #b6aab9;
+  background: #f8f6f9;
+}
+
 .excel-button:disabled {
+  border-color: #e8e2e8;
+  background: #f7f5f7;
+  color: #98919c;
+  cursor: not-allowed;
+}
+
+.copy-image-button:disabled {
   border-color: #e8e2e8;
   background: #f7f5f7;
   color: #98919c;
@@ -414,8 +442,13 @@ a:focus-visible {
     flex-direction: column;
   }
 
-  .excel-button {
+  .pivot-actions {
     width: 100%;
+  }
+
+  .pivot-action-button {
+    flex: 1 1 0;
+    padding: 0 10px;
   }
 
   .report-summary {
