@@ -1,19 +1,42 @@
 {
   "name": "ekyc-report-page",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Employee status pivots from assisted eKYC reports",
-  "main": "server.js",
+  "description": "Assisted eKYC report portal with Dexter OTP authentication",
+  "main": "dist/backend/server.js",
   "scripts": {
-    "start": "node server.js"
+    "dev": "concurrently -k -n api,web \"tsx watch backend/src/server.ts\" \"vite --config vite.config.ts\"",
+    "build": "npm run typecheck && npm run build:frontend && npm run build:backend",
+    "build:frontend": "vite build --config vite.config.ts",
+    "build:backend": "tsc -p tsconfig.backend.json",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.backend.json --noEmit",
+    "start": "node dist/backend/server.js",
+    "test": "tsx --test backend/test/authCrypto.test.ts backend/test/authFlow.test.ts"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
+    "@reduxjs/toolkit": "^2.5.0",
+    "axios": "^1.7.9",
     "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",
     "exceljs": "^4.4.0",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-redux": "^9.2.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "sass": "^1.83.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
   }
 }
