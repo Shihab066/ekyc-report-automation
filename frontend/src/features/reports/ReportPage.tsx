@@ -189,7 +189,7 @@ export default function ReportPage({ user, onLogout }: ReportPageProps) {
     try {
       const result = await dispatch(loadReportStatus()).unwrap();
       if (result.status.toLowerCase() === "generated") {
-        await dispatch(loadPivotReport(true)).unwrap();
+        await dispatch(loadPivotReport()).unwrap();
         setFeedback("The latest report is available.");
         setFeedbackIsSuccess(true);
       } else if (result.status.toLowerCase() === "not found") {

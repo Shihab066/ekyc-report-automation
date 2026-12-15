@@ -48,11 +48,11 @@ export const loadReportStatus = createAsyncThunk<
 
 export const loadPivotReport = createAsyncThunk<
   PivotReport,
-  boolean | void,
+  void,
   { rejectValue: ApiFailure }
->("reports/loadPivot", async (forceRefresh, { rejectWithValue }) => {
+>("reports/loadPivot", async (_unused, { rejectWithValue }) => {
   try {
-    return await reportApi.getPivot(forceRefresh === true);
+    return await reportApi.getPivot();
   } catch (error) {
     return rejectWithValue(failureFrom(error));
   }

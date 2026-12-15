@@ -9,9 +9,9 @@ const statusEndpoint =
   "/dexter-report/api/reports/v3/get-report-generation-status";
 const generationEndpoint =
   "/dexter-report/api/ekyc/v1/assisted-ekyc-report";
-const statusPollIntervalMs = 30_000;
+const statusPollIntervalMs = 15_000;
 const generationTimeoutMs = 10 * 60_000;
-const requestTimeoutMs = 15_000;
+const requestTimeoutMs = 30_000;
 const employeeNameField = "Employee name";
 const applicationStatusField = "Latest Application Status";
 
@@ -71,6 +71,8 @@ async function fetchDexter(
       method: options.method ?? "GET",
       headers: {
         Accept: "application/json",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        Pragma: "no-cache",
         Authorization: `Bearer ${token}`,
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
@@ -186,16 +188,63 @@ async function waitForGeneratedReport(
   if (typeof report.status !== "string") {
     throw new ReportError("The report service returned an unexpected response.", 502);
   }
-  if (report.status.toLowerCase() === "not found") {
-    await requestReportGeneration(token, reportDate);
-    report = await fetchReportStatusPayload(token, reportDate);
-  }
+
+  const baselineEndTime =
+    typeof report.reportGenerationEndTime === "string"
+      ? report.reportGenerationEndTime
+      : null;
+  const baselineDownloadUrl =
+    typeof (report.downloadUrl ?? report.download_url) === "string"
+      ? String(report.downloadUrl ?? report.download_url)
+      : null;
+
+  const generationRequestedAt = Date.now();
+  await requestReportGeneration(token, reportDate);
+  await sleep(statusPollIntervalMs);
+  report = await fetchReportStatusPayload(token, reportDate);
 
   const deadline = Date.now() + generationTimeoutMs;
-  while (typeof report.status === "string" && isWaiting(report.status)) {
+  let sawWaitingStatus = false;
+  while (true) {
     if (Date.now() >= deadline) {
       throw new ReportError("Timed out while waiting for the report to finish.", 504);
     }
+
+    const status = typeof report.status === "string" ? report.status : "";
+    if (isGenerated(status)) {
+      const currentEndTime =
+        typeof report.reportGenerationEndTime === "string"
+          ? report.reportGenerationEndTime
+          : null;
+      const currentDownloadUrl =
+        typeof (report.downloadUrl ?? report.download_url) === "string"
+          ? String(report.downloadUrl ?? report.download_url)
+          : null;
+      const identityChanged =
+        (currentEndTime !== null && currentEndTime !== baselineEndTime) ||
+        (currentDownloadUrl !== null &&
+          currentDownloadUrl !== baselineDownloadUrl);
+      const elapsed = Date.now() - generationRequestedAt;
+      if (
+        elapsed >= statusPollIntervalMs &&
+        (identityChanged || sawWaitingStatus)
+      ) {
+        break;
+      }
+    } else if (isWaiting(status)) {
+      sawWaitingStatus = true;
+    } else if (
+      typeof report.status !== "string" ||
+      (!isWaiting(status) && !isGenerated(status))
+    ) {
+      throw new ReportError(
+        `The report service could not generate the report (status: ${
+          typeof report.status === "string" ? report.status : "unknown"
+        }).`,
+        502,
+      );
+    }
+
     await sleep(Math.min(statusPollIntervalMs, deadline - Date.now()));
     report = await fetchReportStatusPayload(token, reportDate);
   }
@@ -252,6 +301,10 @@ export async function createPivotReport(
   try {
     fileResponse = await fetch(downloadUrl, {
       redirect: "error",
+      headers: {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        Pragma: "no-cache",
+      },
       signal: AbortSignal.timeout(60_000),
     });
   } catch {
