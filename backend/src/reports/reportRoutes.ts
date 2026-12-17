@@ -2,10 +2,11 @@ import { Router, type Response } from "express";
 import { expireSession } from "../auth/sessionLifecycle";
 import type { AuthSession } from "../auth/sessionStore";
 import {
+  createPivotReport,
   fetchReportStatus,
+  getDhakaDate,
   ReportError,
 } from "./reportService";
-import { getPivotForSession } from "./reportCache";
 import { createPivotWorkbook } from "./workbook";
 
 const router = Router();
@@ -38,7 +39,11 @@ function sendReportError(response: Response, error: unknown): void {
 }
 
 router.get("/status", async (_request, response) => {
-  response.set("Cache-Control", "no-store");
+  response.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
   const { auth } = getContext(response);
   try {
     response.json(await fetchReportStatus(auth.accessToken));
@@ -47,24 +52,31 @@ router.get("/status", async (_request, response) => {
   }
 });
 
-router.get("/pivot", async (request, response) => {
-  response.set("Cache-Control", "no-store");
-  const { sessionId, auth } = getContext(response);
-  const forceRefresh = request.query.refresh === "true";
+router.get("/pivot", async (_request, response) => {
+  response.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+  const { auth } = getContext(response);
   try {
     response.json(
-      await getPivotForSession(sessionId, auth.accessToken, forceRefresh),
+      await createPivotReport(auth.accessToken, getDhakaDate()),
     );
   } catch (error) {
     sendReportError(response, error);
   }
 });
 
-router.get("/download", async (request, response) => {
-  response.set("Cache-Control", "no-store");
-  const { sessionId, auth } = getContext(response);
+router.get("/download", async (_request, response) => {
+  response.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+  const { auth } = getContext(response);
   try {
-    const report = await getPivotForSession(sessionId, auth.accessToken);
+    const report = await createPivotReport(auth.accessToken, getDhakaDate());
     const workbook = await createPivotWorkbook(report);
     response.set({
       "Content-Type":

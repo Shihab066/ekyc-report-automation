@@ -3,13 +3,15 @@ import type { PivotReport, ReportStatus } from "./reportTypes";
 
 export const reportApi = {
   async getStatus(): Promise<ReportStatus> {
-    const response = await apiClient.get<ReportStatus>("/report/status");
+    const response = await apiClient.get<ReportStatus>("/report/status", {
+      params: { _: Date.now() },
+    });
     return response.data;
   },
 
-  async getPivot(forceRefresh = false): Promise<PivotReport> {
+  async getPivot(): Promise<PivotReport> {
     const response = await apiClient.get<PivotReport>("/report/pivot", {
-      params: forceRefresh ? { refresh: "true" } : undefined,
+      params: { _: Date.now() },
     });
     return response.data;
   },
@@ -17,6 +19,7 @@ export const reportApi = {
   async downloadWorkbook(): Promise<Blob> {
     const response = await apiClient.get<Blob>("/report/download", {
       responseType: "blob",
+      params: { _: Date.now() },
     });
     return response.data;
   },
